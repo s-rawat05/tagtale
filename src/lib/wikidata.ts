@@ -95,8 +95,15 @@ async function findBrand(name: string): Promise<SearchHit | null> {
   return scoreHits(name, hits);
 }
 
-function claimIds(entity: Json, prop: string): string[] {
+/** Claims for a property, preferred-rank first, deprecated ones dropped. */
+function ranked(entity: Json, prop: string): Json[] {
   const claims = (entity.claims as Record<string, Json[]> | undefined)?.[prop] ?? [];
+  const rank = (c: Json) => (c.rank === "preferred" ? 0 : c.rank === "deprecated" ? 2 : 1);
+  return claims.filter((c) => c.rank !== "deprecated").sort((a, b) => rank(a) - rank(b));
+}
+
+function claimIds(entity: Json, prop: string): string[] {
+  const claims = ranked(entity, prop);
   const ids: string[] = [];
   for (const c of claims) {
     const v = (c as { mainsnak?: { datavalue?: { value?: { id?: string } } } }).mainsnak?.datavalue?.value;
@@ -106,13 +113,13 @@ function claimIds(entity: Json, prop: string): string[] {
 }
 
 function claimString(entity: Json, prop: string): string | null {
-  const claims = (entity.claims as Record<string, Json[]> | undefined)?.[prop] ?? [];
+  const claims = ranked(entity, prop);
   const v = (claims[0] as { mainsnak?: { datavalue?: { value?: unknown } } } | undefined)?.mainsnak?.datavalue?.value;
   return typeof v === "string" ? v : null;
 }
 
 function claimYear(entity: Json, prop: string): number | null {
-  const claims = (entity.claims as Record<string, Json[]> | undefined)?.[prop] ?? [];
+  const claims = ranked(entity, prop);
   const v = (claims[0] as { mainsnak?: { datavalue?: { value?: { time?: string } } } } | undefined)?.mainsnak?.datavalue
     ?.value;
   const m = v?.time ? /^[+-](\d{1,4})-/.exec(v.time) : null;
