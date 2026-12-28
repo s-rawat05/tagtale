@@ -58,10 +58,21 @@ describe("runPipeline", () => {
     if (last.type === "report") expect(last.report.warnings).toHaveLength(2);
   });
 
+  it("explains a product search that's over its quota", async () => {
+    m.extract.mockResolvedValue(extraction({ brand: q("Nike"), style_code: q("CW2288-111") }));
+    m.brand.mockResolvedValue(null);
+    m.product.mockRejectedValue(new Error("You exceeded your current quota"));
+    const events = await run();
+    const last = events.at(-1)!;
+    if (last.type !== "report") throw new Error("no report");
+    expect(last.report.warnings[0]).toMatch(/over its limit/);
+  });
+
   it.each([
     ["To use free AI Gateway credit, add a credit card in the Vercel dashboard", /add a card in Vercel|GOOGLE_GENERATIVE_AI_API_KEY/],
     ["OIDC token not found", /isn't connected to AI Gateway/],
     ["Insufficient funds: 402", /out of credits/],
+    ["You exceeded your current quota, please check your plan", /free daily limit is used up/],
     ["Something odd", /The tag reader failed: Something odd/],
   ])("turns AI error %j into a plain message", async (msg, expected) => {
     m.extract.mockRejectedValue(new Error(msg));

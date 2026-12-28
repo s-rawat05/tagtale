@@ -28,6 +28,20 @@ describe("extractFromPhotos", () => {
     expect(user.content.some((p) => p.text?.includes("the user says this shows: Brand label"))).toBe(true);
   });
 
+  it("drops photo entries the model repeated or invented", async () => {
+    const out = extraction({
+      photos: [
+        { photo: 1, kind: "brand_label", readable: true, transcription: "A" },
+        { photo: 1, kind: "other", readable: true, transcription: "A again" },
+        { photo: 2, kind: "other", readable: true, transcription: "invented" },
+      ],
+    });
+    state.model = textModel(JSON.stringify(out));
+    const res = await extractFromPhotos([{ dataUrl: PNG }]);
+    expect(res.photos).toHaveLength(1);
+    expect(res.photos[0].transcription).toBe("A");
+  });
+
   it("rejects something that isn't an image", async () => {
     state.model = textModel("{}");
     await expect(extractFromPhotos([{ dataUrl: "data:text/plain;base64,aGk=" }])).rejects.toThrow(/not a valid image/);

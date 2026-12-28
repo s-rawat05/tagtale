@@ -23,6 +23,13 @@ describe("findProduct", () => {
     expect(await findProduct(extraction())).toBeNull();
   });
 
+  it("doesn't spend a search when there's no style code or barcode", async () => {
+    const model = textModel("{}");
+    state.model = model;
+    expect(await findProduct(extraction({ brand: q("Zara"), garment_type: "shirt" }))).toBeNull();
+    expect((model as unknown as { doGenerateCalls: unknown[] }).doGenerateCalls).toHaveLength(0);
+  });
+
   it("accepts an exact match and keeps a link the search returned", async () => {
     state.model = textModel(
       json({ match: "exact", product_name: "Air Force 1 '07", style_code: "CW2288-111", colorway: "White/White", release: "2019", release_year: 2019, original_price: "$110", product_url: "https://shop.example.com/af1", note: "Same style code." }),

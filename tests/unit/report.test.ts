@@ -44,6 +44,12 @@ describe("buildReport", () => {
     expect(field(report(x, null, product()), "Exact product")).toMatchObject({ value: "Test Runner", source: "web", confidence: "high" });
   });
 
+  it("says when the product wasn't searched for lack of a code", () => {
+    const f = field(report(extraction({ brand: q("Zara") })), "Exact product");
+    expect(f).toMatchObject({ value: null, source: "none" });
+    expect(f?.evidence).toMatch(/no style code or barcode/);
+  });
+
   it("builds the summary only from fields, with natural country names", () => {
     const r = report(extraction({ brand: q("Levi's"), made_in: q("United States", "MADE IN U.S.A.") }), brandFacts());
     expect(r.summary).toContain("The brand is from the United States; this piece was made in the United States.");

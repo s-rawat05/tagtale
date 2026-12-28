@@ -79,7 +79,9 @@ export const ExtractionSchema = z.object({
       us_zip: z.enum(["none", "5-digit", "zip+4", "not_us"]),
     })
     .nullable()
-    .describe("A company address printed on the tag, if any."),
+    .describe(
+      "A company address printed on a care, content or price tag. Ignore place names that are part of a logo, leather patch or heritage branding (e.g. 'San Francisco, Cal.' on a jeans patch). Null if none.",
+    ),
   website_on_tag: z.string().nullable().describe("A website or email printed on the tag."),
   qr_code_present: z.boolean(),
   india: z
@@ -153,5 +155,8 @@ export async function extractFromPhotos(
     temperature: 0,
     maxRetries: 1,
   });
-  return output;
+  // Models sometimes repeat or invent photo entries; keep one per photo actually sent.
+  const seen = new Set<number>();
+  const photos = output.photos.filter((p) => p.photo >= 1 && p.photo <= images.length && !seen.has(p.photo) && seen.add(p.photo));
+  return { ...output, photos };
 }

@@ -17,8 +17,11 @@ function friendlyAIError(err: unknown): string {
   if (/oidc|api key|unauthori[sz]ed|authentication|401|403/i.test(msg)) {
     return "The tag reader isn't connected to AI Gateway. On Vercel this works automatically; when running locally, add AI_GATEWAY_API_KEY to .env.local.";
   }
-  if (/credit|insufficient|quota|payment|402|429/i.test(msg)) {
-    return "The AI Gateway account is out of credits or rate-limited. Add credits in the Vercel dashboard, then try again.";
+  if (/exceeded your current quota|rate.?limit|resource.?exhausted|429/i.test(msg)) {
+    return "The AI's free daily limit is used up. Try again later (free Google AI Studio keys reset daily), or switch the deployment to Vercel AI Gateway credit.";
+  }
+  if (/credit|insufficient|quota|payment|402/i.test(msg)) {
+    return "The AI Gateway account is out of credits. Add credits in the Vercel dashboard, then try again.";
   }
   return `The tag reader failed: ${msg.slice(0, 200)}`;
 }
@@ -48,7 +51,12 @@ export async function runPipeline(images: { dataUrl: string; hint?: string }[], 
     const productP: Promise<ProductMatch | null> = x.brand
       ? findProduct(x).catch((err) => {
           console.error("product search failed", err);
-          warnings.push("Product web search didn't respond, so product details are missing.");
+          const m = err instanceof Error ? err.message : String(err);
+          warnings.push(
+            /quota|rate.?limit|429/i.test(m)
+              ? "Product web search is over its limit (free AI tiers allow very few searches), so product details are missing."
+              : "Product web search didn't respond, so product details are missing.",
+          );
           return null;
         })
       : Promise.resolve(null);

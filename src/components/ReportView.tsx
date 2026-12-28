@@ -34,7 +34,7 @@ export function ReportView({ report }: { report: Report }) {
                         {f.confidence ? <span className="ev">{f.confidence} confidence</span> : null}
                       </span>
                     ) : null}
-                    {f.evidence && f.value ? <span className="ev">{f.evidence}</span> : null}
+                    {f.evidence ? <span className="ev">{f.evidence}</span> : null}
                     {f.links && f.value ? (
                       <span className="links">
                         {f.links.map((l) => (

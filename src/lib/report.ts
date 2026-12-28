@@ -48,7 +48,9 @@ export function buildReport(args: {
     fields: [
       tagField("Brand", x.brand),
       opt(tagField("Line / sub-brand", x.line_or_subbrand)),
-      web("Exact product", product?.productName),
+      !product && x.brand && !x.style_code && !x.barcode_digits
+        ? { ...nf("Exact product"), evidence: "Not searched: the tags show no style code or barcode to match exactly." }
+        : web("Exact product", product?.productName),
       tagField("Style / article code", x.style_code),
       opt(web("Colourway", product?.colorway)),
       x.garment_type ? { label: "Item type", value: x.garment_type, source: "seen" } : nf("Item type"),

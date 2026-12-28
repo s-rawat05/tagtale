@@ -35,6 +35,9 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() && v.trim().toLow
 export async function findProduct(x: Extraction): Promise<ProductMatch | null> {
   const brand = x.brand?.value;
   if (!brand) return null;
+  // Without a style code or barcode a search can only guess, and free AI tiers allow very
+  // few searches a day, so only search when there's an identifier to match exactly.
+  if (!x.style_code && !x.barcode_digits) return null;
 
   const clues = [
     `Brand: ${brand}`,
