@@ -14,7 +14,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, unit tests, build and brow
 
 ## What's covered
 
-### Unit and API tests — `tests/unit` (65 tests)
+### Unit and API tests — `tests/unit` (70 tests)
 
 | Area | What's checked |
 |---|---|
@@ -48,13 +48,31 @@ The 3.2 MB HEIC converter is split into its own chunk and only downloads when so
 - On Vercel, the app authenticates with AI Gateway without a key (confirmed in the runtime logs).
 - Live Wikidata lookups returned the right brand for Zara (Spain), H&M (Sweden), Levi's (United States, via Levi Strauss & Co.) and Allen Solly (India).
 
-## Not tested yet: real photos through the real AI
+## Live tests: real photos through the real AI
 
-This needs the AI switched on (a card on the Vercel team for AI Gateway credit, or a free `GOOGLE_GENERATIVE_AI_API_KEY`). Once it is, run this before the demo and put the numbers in the pitch:
+Run on the production site (28 Dec 2026) with the free Google AI Studio key, using freely licensed label photos from Wikimedia Commons fed through the real upload box.
+
+| Photo | What Tagtale returned | Correct? |
+|---|---|---|
+| Levi's 505 leather patch ("Levi's 505 label.jpg", Oleg Yunakov, CC BY-SA 4.0) | Brand Levi's (quoted "LEVI STRAUSS & CO."), line 505, size W36 L34, black jeans; brand from the United States, HQ San Francisco, founded 1853, founder Levi Strauss (via parent company on Wikidata); Made in / era: not found; verdict Can't tell | Yes — the patch shows no origin or date, so "not found" is right |
+| Zara label, 2 photos ("HK clothing brand label ZARA August 2021 SS2.jpg" and "… SS2 02.jpg", CC BY-SA 4.0) | Brand ZARA, made in China (quoted), 100% silk, size M (quoted "EUR M USA M MEX 28"), black blouse; brand from Spain, founded 1975, founder Amancio Ortega, parent Inditex; product not searched (no style code); verdict Can't tell | Yes, except Wikidata lists Perpignan as headquarters (Zara is based in Arteixo, Spain) — a Wikidata data issue, linked in the report so it can be checked |
+
+### What the live tests caught (and what changed)
+
+1. `gemini-2.5-flash` is closed to new Google AI Studio keys → default changed to `gemini-3.5-flash-lite`.
+2. The free AI Studio tier allows **20 requests a day** for this model and **no Search grounding**, so the product search failed with a quota error → the app now searches only when the tag has a style code or barcode, and explains quota errors in plain words.
+3. The model repeated a photo entry for a single photo → extra or invented photo entries are now dropped.
+4. Risk spotted: jeans patches print "San Francisco, Cal." with no ZIP code, which the ZIP rule would date before 1963 → logo and patch place names are now excluded from the address field.
+
+## Still to do before the demo
+
+The free tier's 20 requests a day is about 10–20 scans. For a demo day, add a card on the Vercel team (AI Gateway credit) or set up billing on the Google project; product search needs one of the two.
+
+Then run 20+ items you know the answers for and fill in:
 
 | # | Item | Truth (brand / made in / year) | Brand read? | Made in read? | True year in era range? | Range width | Verdict | Genuine item flagged? |
 |---|---|---|---|---|---|---|---|---|
 | 1 | | | | | | | | |
 | 2 | | | | | | | | |
 
-Use 20+ items: new clothes with receipts (known truth), a few vintage pieces dated by someone who knows, at least one cut tag, and at least one known first copy. Report brand accuracy, "Made in" accuracy, era hit rate and average range width, and how often genuine items were flagged.
+Use new clothes with receipts (known truth), a few vintage pieces dated by someone who knows, at least one cut tag, and at least one known first copy. Report brand accuracy, "Made in" accuracy, era hit rate and average range width, and how often genuine items were flagged.

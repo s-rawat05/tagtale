@@ -48,7 +48,7 @@ Photos can be JPEG, PNG, WebP or **HEIC** (straight from an iPhone). HEIC photos
 
 **Option A — Vercel AI Gateway (default).** On Vercel the app authenticates automatically, no key needed. Vercel releases the free AI Gateway credit only after a card is added to the team: Vercel dashboard → PRIME ERA → AI Gateway → add card.
 
-**Option B — free Google AI Studio key (no card).** Create a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey), then in Vercel → tagtale → Settings → Environment Variables add `GOOGLE_GENERATIVE_AI_API_KEY` and redeploy. Both AI steps then run on Gemini, with Google Search grounding for the product lookup. Free-tier traffic may be used by Google to improve its products, so don't upload private photos, and free-tier rate limits are low.
+**Option B — free Google AI Studio key (no card).** *(This is what the live demo uses right now.)* Create a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey), then in Vercel → tagtale → Settings → Environment Variables add `GOOGLE_GENERATIVE_AI_API_KEY` and redeploy. Both AI steps then run on Gemini, with Google Search grounding for the product lookup. Free-tier traffic may be used by Google to improve its products, so don't upload private photos. Limits are low: about 20 AI requests a day (roughly 10–20 scans), and no web product search, because Search grounding isn't on the free tier.
 
 ## Run locally
 
