@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Tagtale
 
-## Getting Started
+**Read the tags on any piece of clothing, thrifted or new.** Upload photos of the labels and Tagtale tells you the brand, where the brand is from, where the piece was made, roughly when, what it's made of, the exact product (when it can be found), price details, and whether the tags raise any red flags.
 
-First, run the development server:
+Every answer shows its source. If no source has an answer, the report says "Not found" instead of guessing.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## How it works
+
+```
+photos ──► 1. Read the tags ─────────► vision model, structured JSON, exact quotes only
+               │
+               ├─► 2. Brand facts ────► Wikidata (country of origin, HQ, founded, parent)
+               ├─► 3. Exact product ──► web-search model, only URLs it actually returned
+               ├─► 4. Era ────────────► documented tag-history rules (ZIP codes, care symbols,
+               │                         union labels, countries that no longer exist, GST…)
+               └─► 5. Red flags ──────► consistency checks → Consistent / Red flags / Can't tell
+                         │
+                         ▼
+                6. Report: every field tagged tag · wikidata · web · rule · seen · not found
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Source chip | Meaning |
+|---|---|
+| From the tag | Read from text printed on the tag, with the exact quote and photo number |
+| Wikidata | Looked up on Wikidata, linked to the item |
+| Web match | Found on a product page by web search, with links |
+| Rule | Worked out with a documented rule, with the reason |
+| Seen in photo | Observed by the vision model (colour, item type, wear) — not printed text |
+| Not found | No source had it |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The summary paragraph is built from these fields with a template, so it can't add facts.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Authenticity, honestly
 
-## Learn More
+Tagtale doesn't say "original" or "1st copy". It runs checks (label vs logo, style-code format, real product listing, dating conflicts, visible misprints) and returns **Consistent**, **Red flags** or **Can't tell**, with every reason listed. Good copies copy tags too, so expensive items still need a professional authenticator.
 
-To learn more about Next.js, take a look at the following resources:
+## Stack
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Next.js (App Router) + TypeScript, deployed on Vercel
+- Vercel AI SDK through Vercel AI Gateway — `google/gemini-3.7-flash` reads tags, `perplexity/sonar` searches for the product
+- Wikidata API for brand facts (free, no key)
+- Instrument Serif + Inter Tight (self-hosted via Fontsource), lucide-react icons
+- No database; photos are not stored
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Run locally
 
-## Deploy on Vercel
+```bash
+npm install
+cp .env.example .env.local   # add your AI Gateway key
+npm run dev
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Get an AI Gateway key in the Vercel dashboard (AI Gateway → API keys). On Vercel deployments no key is needed: the app authenticates with OIDC automatically.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Deploy
+
+Import the repo into Vercel. The `PRIME ERA` team project is already linked; every push to `main` deploys. The team needs AI Gateway credits for scans to work.
+
+Optional environment variables:
+
+| Variable | Default |
+|---|---|
+| `VISION_MODEL` | `google/gemini-3.7-flash` |
+| `SEARCH_MODEL` | `perplexity/sonar` |
+
+## Project layout
+
+```
+src/app/api/analyze/route.ts   streamed NDJSON pipeline (progress steps + final report)
+src/lib/extract.ts             tag-reading schema and vision call
+src/lib/wikidata.ts            brand lookup
+src/lib/product.ts             product web search, source-checked links
+src/lib/dating.ts              era rules
+src/lib/authenticity.ts        checks and verdict
+src/lib/report.ts              report assembly and template summary
+src/components/                UI (Workbench, ArcCarousel, ReportView, Mascot…)
+PROMPT.md                      full build prompt to recreate the project with an AI coding tool
+```
+
+## Known limits
+
+- RN numbers are linked to the FTC database for a manual check; the app doesn't scrape it.
+- Era rules are strongest for US-market vintage and Indian MRP tags; other markets get fewer clues.
+- Style-code format checks exist for Nike and Adidas only.
+- Web product matches depend on the item being listed online.
+- A light per-instance rate limit protects the AI credits on the public demo; it isn't a full abuse guard.
+
+## Evaluating it
+
+Before a demo, test on 20+ items with known answers and report: brand read accuracy, "Made in" accuracy, whether the true year falls in the predicted era range (and the range width), and how often genuine items get flagged.

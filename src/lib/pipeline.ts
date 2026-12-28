@@ -1,0 +1,70 @@
+import { extractFromPhotos, type Extraction } from "./extract";
+import { lookupBrand, type BrandFacts } from "./wikidata";
+import { findProduct, type ProductMatch } from "./product";
+import { estimateEra } from "./dating";
+import { runChecks } from "./authenticity";
+import { buildReport } from "./report";
+import type { StreamEvent } from "./types";
+
+// The full scan: read tags, then brand + product lookups in parallel, then era,
+// checks and report. Progress goes through `send` so the UI can show real steps.
+
+function friendlyAIError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/oidc|api key|unauthori[sz]ed|authentication|401|403/i.test(msg)) {
+    return "The tag reader isn't connected to AI Gateway. On Vercel this works automatically; when running locally, add AI_GATEWAY_API_KEY to .env.local.";
+  }
+  if (/credit|insufficient|quota|payment|402|429/i.test(msg)) {
+    return "The AI Gateway account is out of credits or rate-limited. Add credits in the Vercel dashboard, then try again.";
+  }
+  return `The tag reader failed: ${msg.slice(0, 200)}`;
+}
+
+export async function runPipeline(images: { dataUrl: string; hint?: string }[], send: (e: StreamEvent) => void): Promise<void> {
+  const warnings: string[] = [];
+  try {
+    send({ type: "step", step: "extract" });
+    let x: Extraction;
+    try {
+      x = await extractFromPhotos(images);
+    } catch (err) {
+      console.error("extract failed", err);
+      send({ type: "error", message: friendlyAIError(err) });
+      return;
+    }
+
+    send({ type: "step", step: "brand" });
+    const brandP: Promise<BrandFacts | null> = x.brand
+      ? lookupBrand(x.brand.value).catch((err) => {
+          console.error("wikidata failed", err);
+          warnings.push("Brand lookup (Wikidata) didn't respond, so brand facts are missing.");
+          return null;
+        })
+      : Promise.resolve(null);
+
+    const productP: Promise<ProductMatch | null> = x.brand
+      ? findProduct(x).catch((err) => {
+          console.error("product search failed", err);
+          warnings.push("Product web search didn't respond, so product details are missing.");
+          return null;
+        })
+      : Promise.resolve(null);
+
+    const brand = await brandP;
+    send({ type: "step", step: "product" });
+    const product = await productP;
+
+    send({ type: "step", step: "dating" });
+    const era = estimateEra(x, { releaseYear: product?.match === "exact" ? product.releaseYear : null });
+
+    send({ type: "step", step: "checks" });
+    const { checks, verdict, reason } = runChecks(x, product, era);
+
+    const report = buildReport({ x, brand, product, era, checks, verdict, verdictReason: reason, warnings });
+    send({ type: "step", step: "done" });
+    send({ type: "report", report });
+  } catch (err) {
+    console.error("analyze failed", err);
+    send({ type: "error", message: "Something broke while building the report. Try again with fewer or clearer photos." });
+  }
+}
