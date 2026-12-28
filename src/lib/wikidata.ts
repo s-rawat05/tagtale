@@ -50,16 +50,7 @@ interface SearchHit {
   description?: string;
 }
 
-async function findBrand(name: string): Promise<SearchHit | null> {
-  const data = await wd({
-    action: "wbsearchentities",
-    search: name,
-    language: "en",
-    uselang: "en",
-    type: "item",
-    limit: "25",
-  });
-  const hits = (data.search as SearchHit[] | undefined) ?? [];
+function scoreHits(name: string, hits: SearchHit[]): SearchHit | null {
   const target = norm(name);
   let best: { hit: SearchHit; score: number } | null = null;
   for (const hit of hits) {
@@ -72,6 +63,36 @@ async function findBrand(name: string): Promise<SearchHit | null> {
   }
   // Require a brand-like description AND a name match, so "Gap" doesn't resolve to a gap in a fence.
   return best && best.score >= 4 ? best.hit : null;
+}
+
+async function findBrand(name: string): Promise<SearchHit | null> {
+  // 1. Quick label search.
+  const data = await wd({ action: "wbsearchentities", search: name, language: "en", uselang: "en", type: "item", limit: "25" });
+  const quick = scoreHits(name, (data.search as SearchHit[] | undefined) ?? []);
+  if (quick) return quick;
+
+  // 2. Common words like "Zara" bury the brand under people and places, so fall back
+  //    to a full-text search that also requires a fashion word.
+  const clean = name.replace(/["\\]/g, "");
+  const full = await wd({
+    action: "query",
+    list: "search",
+    srsearch: `"${clean}" (clothing OR fashion OR apparel OR retailer OR brand OR footwear OR sportswear OR garment)`,
+    srnamespace: "0",
+    srlimit: "10",
+  });
+  const ids = (((full.query as Json | undefined)?.search as { title: string }[] | undefined) ?? []).map((r) => r.title).filter((t) => /^Q\d+$/.test(t));
+  if (!ids.length) return null;
+  const ents = await wd({ action: "wbgetentities", ids: ids.join("|"), props: "labels|descriptions", languages: "en" });
+  const hits: SearchHit[] = ids.map((id) => {
+    const e = (ents.entities as Record<string, Json>)[id] ?? {};
+    return {
+      id,
+      label: (e.labels as Record<string, { value: string }> | undefined)?.en?.value,
+      description: (e.descriptions as Record<string, { value: string }> | undefined)?.en?.value,
+    };
+  });
+  return scoreHits(name, hits);
 }
 
 function claimIds(entity: Json, prop: string): string[] {
