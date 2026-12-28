@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { LanguageModel } from "ai";
+import { extraction, q, textModel } from "./fixtures";
+
+const state = vi.hoisted(() => ({ model: null as unknown }));
+vi.mock("@/lib/models", () => ({
+  searchModel: () => ({ model: state.model as LanguageModel }),
+  visionModel: () => state.model as LanguageModel,
+  provider: "test",
+}));
+
+import { findProduct } from "@/lib/product";
+
+const nike = extraction({ brand: q("Nike"), style_code: q("CW2288-111"), garment_type: "sneaker" });
+const json = (o: object) => `Here you go:\n${JSON.stringify(o)}\n[1]`;
+
+describe("findProduct", () => {
+  beforeEach(() => {
+    state.model = null;
+  });
+
+  it("does nothing without a brand", async () => {
+    expect(await findProduct(extraction())).toBeNull();
+  });
+
+  it("accepts an exact match and keeps a link the search returned", async () => {
+    state.model = textModel(
+      json({ match: "exact", product_name: "Air Force 1 '07", style_code: "CW2288-111", colorway: "White/White", release: "2019", release_year: 2019, original_price: "$110", product_url: "https://shop.example.com/af1", note: "Same style code." }),
+      [{ url: "https://shop.example.com/af1", title: "Shop" }, { url: "https://other.example.com/x" }],
+    );
+    const p = await findProduct(nike);
+    expect(p).toMatchObject({ match: "exact", productName: "Air Force 1 '07", releaseYear: 2019, productUrl: "https://shop.example.com/af1" });
+    expect(p?.sources).toHaveLength(2);
+  });
+
+  it("replaces a link the search didn't return with a real source", async () => {
+    state.model = textModel(json({ match: "exact", product_name: "X", product_url: "https://made-up.example.com/" }), [{ url: "https://real.example.com/p" }]);
+    expect((await findProduct(nike))?.productUrl).toBe("https://real.example.com/p");
+  });
+
+  it("refuses a match when the search returned no sources", async () => {
+    state.model = textModel(json({ match: "exact", product_name: "X" }));
+    const p = await findProduct(nike);
+    expect(p?.match).toBe("none");
+    expect(p?.productName).toBeNull();
+  });
+
+  it("handles a reply that isn't JSON", async () => {
+    state.model = textModel("I couldn't find it.", [{ url: "https://a.example.com" }]);
+    expect((await findProduct(nike))?.match).toBe("none");
+  });
+
+  it("drops impossible release years and string 'null' values", async () => {
+    state.model = textModel(json({ match: "likely", product_name: "Tee", release_year: 3020, colorway: "null" }), [{ url: "https://a.example.com" }]);
+    const p = await findProduct(nike);
+    expect(p).toMatchObject({ match: "likely", releaseYear: null, colorway: null });
+  });
+});

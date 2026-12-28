@@ -31,15 +31,35 @@ const FLOATS: { kind: CareKind; style: React.CSSProperties; dark?: boolean }[] =
   { kind: "needle", style: { right: "4%", top: "540px", ["--r" as string]: "-6deg" } },
 ];
 
+const HEIC_NAME = /\.(heic|heif)$/i;
+const looksHeic = (f: File) => /image\/hei[cf]/i.test(f.type) || HEIC_NAME.test(f.name);
+
+/**
+ * Open any photo as a bitmap. JPEG/PNG/WebP decode natively; HEIC/HEIF (iPhone photos)
+ * decode natively only in Safari, so elsewhere they're converted in the browser with
+ * libheif (loaded only when a HEIC file appears).
+ */
+async function decode(file: File): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file);
+  } catch {
+    /* not natively decodable here — try HEIC below */
+  }
+  const { heicTo, isHeic } = await import("heic-to/next");
+  if (looksHeic(file) || (await isHeic(file).catch(() => false))) {
+    try {
+      return await heicTo({ blob: file, type: "bitmap" });
+    } catch {
+      throw new Error(`“${file.name}” looks like an iPhone (HEIC) photo but couldn't be converted. Try exporting it as JPEG.`);
+    }
+  }
+  throw new Error(`“${file.name}” can't be opened here. Use a JPEG, PNG, WebP or HEIC photo.`);
+}
+
 /** Shrink a photo in the browser so uploads stay small and fast. */
 async function shrink(file: File): Promise<string> {
   const MAX = 1600;
-  let bitmap: ImageBitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-  } catch {
-    throw new Error(`“${file.name}” can't be opened here. Save it as a JPEG or PNG and try again.`);
-  }
+  const bitmap = await decode(file);
   const scale = Math.min(1, MAX / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
@@ -53,6 +73,7 @@ export function Workbench() {
   const [photos, setPhotos] = useState<Partial<Record<SlotKey, string>>>({});
   const [dragOver, setDragOver] = useState<SlotKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [step, setStep] = useState<ProgressStep | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<Report | null>(null);
@@ -60,15 +81,18 @@ export function Workbench() {
 
   async function addFiles(files: FileList | File[], startAt: SlotKey) {
     setError(null);
-    const list = Array.from(files).filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
-    if (!list.length) return setError("That file isn't a photo. Add a JPEG or PNG of the tag.");
+    const list = Array.from(files).filter((f) => f.type.startsWith("image/") || HEIC_NAME.test(f.name));
+    if (!list.length) return setError("That file isn't a photo. Add a JPEG, PNG or HEIC photo of the tag.");
     const order = [startAt, ...SLOTS.map((s) => s.key).filter((k) => k !== startAt && !photos[k])];
     const next = { ...photos };
+    setPreparing(true);
     try {
       for (let i = 0; i < list.length && i < order.length; i++) next[order[i]] = await shrink(list[i]);
-      setPhotos(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "That photo couldn't be opened.");
+    } finally {
+      setPhotos(next);
+      setPreparing(false);
     }
   }
 
@@ -184,9 +208,9 @@ export function Workbench() {
                 >
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.heic,.heif"
                     multiple
-                    disabled={busy}
+                    disabled={busy || preparing}
                     onChange={(e) => {
                       if (e.target.files) addFiles(e.target.files, s.key);
                       e.target.value = "";
@@ -211,12 +235,14 @@ export function Workbench() {
             </ol>
           ) : (
             <div className="scan-actions">
-              <p className="scan-note">
-                {count === 0
+              <p className="scan-note" aria-live="polite">
+                {preparing
+                  ? "Preparing your photo… iPhone (HEIC) photos take a few seconds to convert."
+                  : count === 0
                   ? "Add a sharp, close photo of the brand label to start. More tags mean a fuller report."
                   : `${count} photo${count === 1 ? "" : "s"} added. Photos are only used for this scan and aren't stored.`}
               </p>
-              <button type="button" className="cta" disabled={count === 0} onClick={analyze}>
+              <button type="button" className="cta" disabled={count === 0 || preparing} onClick={analyze}>
                 Read the tags
                 <span className="knob" aria-hidden="true">
                   <ArrowRight size={18} />

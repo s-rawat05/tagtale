@@ -34,6 +34,8 @@ The summary paragraph is built from these fields with a template, so it can't ad
 
 Tagtale doesn't say "original" or "1st copy". It runs checks (label vs logo, style-code format, real product listing, dating conflicts, visible misprints) and returns **Consistent**, **Red flags** or **Can't tell**, with every reason listed. Good copies copy tags too, so expensive items still need a professional authenticator.
 
+Photos can be JPEG, PNG, WebP or **HEIC** (straight from an iPhone). HEIC photos are converted in the browser before upload.
+
 ## Stack
 
 - Next.js (App Router) + TypeScript, deployed on Vercel
@@ -81,8 +83,18 @@ src/lib/authenticity.ts        checks and verdict
 src/lib/report.ts              report assembly and template summary
 src/lib/models.ts              AI Gateway or Google AI Studio switch
 src/components/                UI (Workbench, ArcCarousel, ReportView, Mascot…)
+tests/unit, tests/e2e           Vitest and Playwright tests
 PROMPT.md                      full build prompt to recreate the project with an AI coding tool
 ```
+
+## Tests
+
+```bash
+npm test            # 65 unit + API tests
+npm run test:e2e    # browser tests on desktop and mobile (after npm run build)
+```
+
+See [TESTING.md](TESTING.md) for what's covered, the Lighthouse scores, and the real-photo test plan for the demo.
 
 ## Known limits
 
@@ -95,3 +107,7 @@ PROMPT.md                      full build prompt to recreate the project with an
 ## Evaluating it
 
 Before a demo, test on 20+ items with known answers and report: brand read accuracy, "Made in" accuracy, whether the true year falls in the predicted era range (and the range width), and how often genuine items get flagged.
+
+## Third-party notices
+
+HEIC conversion uses [heic-to](https://github.com/hoppergee/heic-to) (LGPL-3.0, built on libheif), loaded as a separate script only when a HEIC photo is added.

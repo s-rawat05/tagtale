@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { buildReport } from "@/lib/report";
+import { estimateEra } from "@/lib/dating";
+import { runChecks } from "@/lib/authenticity";
+import type { Extraction } from "@/lib/extract";
+import type { BrandFacts } from "@/lib/wikidata";
+import type { ProductMatch } from "@/lib/product";
+import { brandFacts, extraction, product, q } from "./fixtures";
+
+function report(x: Extraction, brand: BrandFacts | null = null, prod: ProductMatch | null = null) {
+  const era = estimateEra(x);
+  const { checks, verdict, reason } = runChecks(x, prod, era);
+  return buildReport({ x, brand, product: prod, era, checks, verdict, verdictReason: reason, warnings: [] });
+}
+const field = (r: ReturnType<typeof report>, label: string) => r.sections.flatMap((s) => s.fields).find((f) => f.label === label);
+
+describe("buildReport", () => {
+  it("tags tag-read values with the exact quote and photo", () => {
+    const r = report(extraction({ brand: q("Levi's", "LEVI STRAUSS & CO.", 2), made_in: q("Bangladesh", "MADE IN BANGLADESH", 1) }));
+    expect(field(r, "Brand")).toMatchObject({ value: "Levi's", source: "tag", evidence: "“LEVI STRAUSS & CO.” (photo 2)" });
+    expect(field(r, "Made in")).toMatchObject({ value: "Bangladesh", source: "tag" });
+  });
+
+  it("marks missing core fields as not found and missing extras as optional", () => {
+    const r = report(extraction({ brand: q("Zara") }));
+    expect(field(r, "Made in")).toMatchObject({ value: null, source: "none" });
+    expect(field(r, "Manufactured by")?.optional).toBe(true);
+    expect(field(r, "CA number")?.optional).toBe(true);
+    expect(field(r, "Made in")?.optional).toBeUndefined();
+  });
+
+  it("links Wikidata facts and says when they came from the parent company", () => {
+    const b = brandFacts({ label: "Levi's", headquarters: "San Francisco", fromParent: { label: "Levi Strauss & Co.", url: "https://www.wikidata.org/wiki/Q127962", fields: ["headquarters"] } });
+    const r = report(extraction({ brand: q("Levi's") }), b);
+    expect(field(r, "Headquarters")?.evidence).toMatch(/parent company Levi Strauss & Co\./);
+    expect(field(r, "Headquarters")?.links?.[0].url).toBe("https://www.wikidata.org/wiki/Q127962");
+    expect(field(r, "Brand's home country")).toMatchObject({ value: "United States", source: "wikidata" });
+  });
+
+  it("only shows web details for a real match, with lower confidence for likely ones", () => {
+    const x = extraction({ brand: q("Nike") });
+    expect(field(report(x, null, product({ match: "none" })), "Exact product")?.value).toBeNull();
+    expect(field(report(x, null, product({ match: "likely" })), "Exact product")?.confidence).toBe("low");
+    expect(field(report(x, null, product()), "Exact product")).toMatchObject({ value: "Test Runner", source: "web", confidence: "high" });
+  });
+
+  it("builds the summary only from fields, with natural country names", () => {
+    const r = report(extraction({ brand: q("Levi's"), made_in: q("United States", "MADE IN U.S.A.") }), brandFacts());
+    expect(r.summary).toContain("The brand is from the United States; this piece was made in the United States.");
+  });
+
+  it("asks for better photos when no tag is readable", () => {
+    const r = report(extraction({ tag_status: "missing_or_unreadable" }));
+    expect(r.summary).toMatch(/No readable tags/);
+    expect(r.verdict).toBe("cant_tell");
+  });
+
+  it("returns seven highlight cards ending with the verdict", () => {
+    const r = report(extraction({ brand: q("Nike") }));
+    expect(r.highlights).toHaveLength(7);
+    expect(r.highlights.at(-1)).toMatchObject({ key: "verdict", label: "Authenticity" });
+    expect(r.highlights[0]).toMatchObject({ label: "Brand", value: "Nike", source: "tag" });
+  });
+
+  it("never fills a value without a source", () => {
+    const r = report(extraction({ brand: q("Nike"), fibres: [{ fibre: "cotton", percent: 100, part: null }] }), brandFacts(), product());
+    for (const f of r.sections.flatMap((s) => s.fields)) {
+      if (f.value) expect(f.source).not.toBe("none");
+      else expect(f.source).toBe("none");
+    }
+  });
+});

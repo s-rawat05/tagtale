@@ -202,6 +202,7 @@ img { max-width: 100%; display: block; }
   text-align: center; padding: 14px; cursor: pointer; transition: border-color 0.15s, background 0.15s;
 }
 .slot:hover, .slot.drag { border-color: var(--ember); background: #ffeeea; }
+.slot:has(input:focus-visible) { outline: 2px solid var(--ember); outline-offset: 3px; border-color: var(--ember); }
 .slot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .slot-title { font-weight: 650; font-size: 15px; letter-spacing: -0.01em; }
 .slot-hint { font-size: 13px; color: #8a625d; line-height: 1.35; }
