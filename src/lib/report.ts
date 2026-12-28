@@ -29,8 +29,13 @@ export function buildReport(args: {
 }): Report {
   const { x, brand, product, era, checks, verdict, verdictReason, warnings } = args;
   const wdLink = brand ? [{ title: `Wikidata: ${brand.label}`, url: brand.wikidataUrl }] : undefined;
-  const wd = (label: string, v: string | number | null | undefined, prop: string): Field =>
-    brand && v !== null && v !== undefined && v !== "" ? { label, value: String(v), source: "wikidata", evidence: `Wikidata property ${prop}`, links: wdLink } : nf(label);
+  const wd = (label: string, v: string | number | null | undefined, prop: string, key?: string): Field => {
+    if (!brand || v === null || v === undefined || v === "") return nf(label);
+    const viaParent = key && brand.fromParent?.fields.includes(key);
+    return viaParent
+      ? { label, value: String(v), source: "wikidata", evidence: `Wikidata property ${prop}, taken from the parent company ${brand.fromParent!.label}`, links: [{ title: `Wikidata: ${brand.fromParent!.label}`, url: brand.fromParent!.url }] }
+      : { label, value: String(v), source: "wikidata", evidence: `Wikidata property ${prop}`, links: wdLink };
+  };
   const webLinks = product?.productUrl ? [{ title: "Product page", url: product.productUrl }, ...product.sources.filter((s) => s.url !== product.productUrl).slice(0, 2)] : product?.sources.slice(0, 3);
   const web = (label: string, v: string | null | undefined): Field =>
     product && product.match !== "none" && v ? { label, value: v, source: "web", evidence: product.match === "exact" ? "Matched by style code / barcode" : "Likely match by description — verify", links: webLinks, confidence: product.match === "exact" ? "high" : "low" } : nf(label);
@@ -57,10 +62,10 @@ export function buildReport(args: {
     title: "About the brand",
     fields: [
       brand ? { label: "Matched brand", value: brand.description ? `${brand.label} — ${brand.description}` : brand.label, source: "wikidata", links: wdLink } : nf("Matched brand"),
-      wd("Brand's home country", homeCountry, brand?.countryOfOrigin ? "P495 (country of origin)" : "P17 (country)"),
-      opt(wd("Headquarters", brand?.headquarters, "P159")),
-      wd("Founded", brand?.inceptionYear, "P571"),
-      opt(wd("Founders", brand?.founders.join(", "), "P112")),
+      wd("Brand's home country", homeCountry, brand?.countryOfOrigin ? "P495 (country of origin)" : "P17 (country)", brand?.countryOfOrigin ? "countryOfOrigin" : "country"),
+      opt(wd("Headquarters", brand?.headquarters, "P159", "headquarters")),
+      wd("Founded", brand?.inceptionYear, "P571", "inceptionYear"),
+      opt(wd("Founders", brand?.founders.join(", "), "P112", "founders")),
       wd("Parent company", brand?.parent ?? brand?.ownedBy, brand?.parent ? "P749" : "P127"),
       brand?.website ? { label: "Official website", value: brand.website, source: "wikidata", links: [{ title: "Official website", url: brand.website }] } : opt(nf("Official website")),
     ],

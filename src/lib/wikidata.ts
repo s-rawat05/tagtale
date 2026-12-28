@@ -20,6 +20,8 @@ export interface BrandFacts {
   ownedBy: string | null; // P127
   founders: string[]; // P112
   website: string | null; // P856
+  /** Fields filled from the parent/owner company when the brand item lacks them. */
+  fromParent: { label: string; url: string; fields: string[] } | null;
 }
 
 type Json = Record<string, unknown>;
@@ -55,7 +57,7 @@ async function findBrand(name: string): Promise<SearchHit | null> {
     language: "en",
     uselang: "en",
     type: "item",
-    limit: "8",
+    limit: "25",
   });
   const hits = (data.search as SearchHit[] | undefined) ?? [];
   const target = norm(name);
@@ -96,44 +98,86 @@ function claimYear(entity: Json, prop: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-export async function lookupBrand(name: string): Promise<BrandFacts | null> {
-  const hit = await findBrand(name);
-  if (!hit) return null;
+type Core = Omit<BrandFacts, "qid" | "label" | "description" | "wikidataUrl" | "fromParent"> & { parentId: string | null };
 
-  const data = await wd({
-    action: "wbgetentities",
-    ids: hit.id,
-    props: "labels|descriptions|claims",
-    languages: "en",
-  });
-  const entity = (data.entities as Record<string, Json>)[hit.id];
-  if (!entity) return null;
+async function readEntity(id: string): Promise<{ entity: Json; core: Core } | null> {
+  const data = await wd({ action: "wbgetentities", ids: id, props: "labels|descriptions|claims", languages: "en" });
+  const entity = (data.entities as Record<string, Json>)[id];
+  if (!entity || !entity.claims) return null;
 
   const props = { P495: claimIds(entity, "P495"), P17: claimIds(entity, "P17"), P159: claimIds(entity, "P159"), P749: claimIds(entity, "P749"), P127: claimIds(entity, "P127"), P112: claimIds(entity, "P112") };
   const allIds = [...new Set(Object.values(props).flat())].slice(0, 45);
-
   const labels: Record<string, string> = {};
   if (allIds.length) {
     const lab = await wd({ action: "wbgetentities", ids: allIds.join("|"), props: "labels", languages: "en" });
-    for (const [id, e] of Object.entries((lab.entities as Record<string, Json>) ?? {})) {
+    for (const [qid, e] of Object.entries((lab.entities as Record<string, Json>) ?? {})) {
       const l = (e.labels as Record<string, { value: string }> | undefined)?.en?.value;
-      if (l) labels[id] = l;
+      if (l) labels[qid] = l;
     }
   }
   const first = (ids: string[]) => (ids[0] && labels[ids[0]]) || null;
+  return {
+    entity,
+    core: {
+      countryOfOrigin: first(props.P495),
+      country: first(props.P17),
+      headquarters: first(props.P159),
+      inceptionYear: claimYear(entity, "P571"),
+      parent: first(props.P749),
+      ownedBy: first(props.P127),
+      founders: props.P112.map((q) => labels[q]).filter(Boolean).slice(0, 3),
+      website: claimString(entity, "P856"),
+      parentId: props.P749[0] ?? props.P127[0] ?? null,
+    },
+  };
+}
+
+export async function lookupBrand(name: string): Promise<BrandFacts | null> {
+  const hit = await findBrand(name);
+  if (!hit) return null;
+  const read = await readEntity(hit.id);
+  if (!read) return null;
+  const { entity, core } = read;
+
+  // Brand items (e.g. "Levi's") often keep country, HQ and founding details on the
+  // parent company ("Levi Strauss & Co."). Fill only the gaps, and say so.
+  let fromParent: BrandFacts["fromParent"] = null;
+  const fillable = ["countryOfOrigin", "country", "headquarters", "inceptionYear", "founders", "website"] as const;
+  const missing = fillable.filter((k) => (k === "founders" ? core.founders.length === 0 : core[k] === null));
+  if (core.parentId && missing.length) {
+    const parent = await readEntity(core.parentId).catch(() => null);
+    if (parent) {
+      const filled: string[] = [];
+      for (const k of missing) {
+        const v = parent.core[k];
+        if (k === "founders" ? (v as string[]).length : v !== null) {
+          (core as Record<string, unknown>)[k] = v;
+          filled.push(k);
+        }
+      }
+      if (filled.length) {
+        fromParent = {
+          label: (parent.entity.labels as Record<string, { value: string }>)?.en?.value ?? core.parent ?? core.ownedBy ?? "parent company",
+          url: `https://www.wikidata.org/wiki/${core.parentId}`,
+          fields: filled,
+        };
+      }
+    }
+  }
 
   return {
     qid: hit.id,
     label: (entity.labels as Record<string, { value: string }>)?.en?.value ?? hit.label ?? name,
     description: (entity.descriptions as Record<string, { value: string }>)?.en?.value ?? null,
     wikidataUrl: `https://www.wikidata.org/wiki/${hit.id}`,
-    countryOfOrigin: first(props.P495),
-    country: first(props.P17),
-    headquarters: first(props.P159),
-    inceptionYear: claimYear(entity, "P571"),
-    parent: first(props.P749),
-    ownedBy: first(props.P127),
-    founders: props.P112.map((id) => labels[id]).filter(Boolean).slice(0, 3),
-    website: claimString(entity, "P856"),
+    countryOfOrigin: core.countryOfOrigin,
+    country: core.country,
+    headquarters: core.headquarters,
+    inceptionYear: core.inceptionYear,
+    parent: core.parent,
+    ownedBy: core.ownedBy,
+    founders: core.founders,
+    website: core.website,
+    fromParent,
   };
 }
