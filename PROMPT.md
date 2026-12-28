@@ -25,7 +25,7 @@ Build **Tagtale**, a web app that tells people everything the tags on a piece of
 - Vercel AI SDK (`ai` package) through **Vercel AI Gateway** — on Vercel it authenticates automatically with OIDC, so no API key is needed in production; locally use `AI_GATEWAY_API_KEY`
 - Vision model for reading tags: `google/gemini-3.7-flash` (configurable with `VISION_MODEL`)
 - Web-search model for finding the product: `perplexity/sonar` (configurable with `SEARCH_MODEL`); read citations from `result.sources`
-- No-card fallback: if `GOOGLE_GENERATIVE_AI_API_KEY` is set (free Google AI Studio key), use `@ai-sdk/google` with `gemini-2.5-flash` (override with `GOOGLE_MODEL`) for tag reading, and the same model with the `google.tools.googleSearch({})` tool for the product search
+- No-card fallback: if `GOOGLE_GENERATIVE_AI_API_KEY` is set (free Google AI Studio key), use `@ai-sdk/google` with `gemini-3.5-flash-lite` (override with `GOOGLE_MODEL`) for tag reading, and the same model with the `google.tools.googleSearch({})` tool for the product search
 - Wikidata public API for brand facts (no key; send a descriptive `User-Agent`)
 - `zod` for schemas, `lucide-react` for UI icons
 - Fonts self-hosted with Fontsource: **Instrument Serif** (regular + italic) and **Inter Tight Variable**

@@ -67,7 +67,7 @@ Environment variables:
 | Variable | Default | Purpose |
 |---|---|---|
 | `GOOGLE_GENERATIVE_AI_API_KEY` | — | Use Google AI Studio instead of AI Gateway |
-| `GOOGLE_MODEL` | `gemini-2.5-flash` | Gemini model when using Google AI Studio |
+| `GOOGLE_MODEL` | `gemini-3.5-flash-lite` | Gemini model when using Google AI Studio |
 | `VISION_MODEL` | `google/gemini-3.7-flash` | Tag-reading model on AI Gateway |
 | `SEARCH_MODEL` | `perplexity/sonar` | Product-search model on AI Gateway |
 
