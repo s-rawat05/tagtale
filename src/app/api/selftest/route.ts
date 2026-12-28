@@ -12,6 +12,11 @@ export async function GET(req: Request) {
   if (!key || url.searchParams.get("key") !== key) return new Response("Not found", { status: 404 });
 
   const brand = url.searchParams.get("brand");
+  if (brand && url.searchParams.get("debug")) {
+    const r = await fetch(`https://www.wikidata.org/w/api.php?${new URLSearchParams({ action: "wbsearchentities", search: brand, language: "en", uselang: "en", type: "item", limit: "25", format: "json" })}`, { headers: { "User-Agent": "Tagtale/0.1 (student hackathon project; https://github.com/s-rawat05/tagtale)" } });
+    const j = await r.json();
+    return Response.json((j.search ?? []).map((h: { id: string; label?: string; description?: string }) => [h.id, h.label, h.description]));
+  }
   if (brand) return Response.json({ provider, brand: await lookupBrand(brand) });
 
   const file = url.searchParams.get("file");
