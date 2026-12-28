@@ -9,7 +9,7 @@ vi.mock("@/lib/models", () => ({
   provider: "test",
 }));
 
-import { findProduct } from "@/lib/product";
+import { findBrandOnWeb, findProduct } from "@/lib/product";
 
 const nike = extraction({ brand: q("Nike"), style_code: q("CW2288-111"), garment_type: "sneaker" });
 const json = (o: object) => `Here you go:\n${JSON.stringify(o)}\n[1]`;
@@ -61,5 +61,23 @@ describe("findProduct", () => {
     state.model = textModel(json({ match: "likely", product_name: "Tee", release_year: 3020, colorway: "null" }), [{ url: "https://a.example.com" }]);
     const p = await findProduct(nike);
     expect(p).toMatchObject({ match: "likely", releaseYear: null, colorway: null });
+  });
+});
+
+describe("findBrandOnWeb", () => {
+  const bc = extraction({ brand: q("Bonkers Corner") });
+
+  it("returns sourced facts for a brand a page confirms", async () => {
+    state.model = textModel(JSON.stringify({ found: true, brand_name: "Bonkers Corner", home_country: "India", founded_year: 2015, headquarters: "Mumbai", description: "Indian streetwear brand" }), [{ url: "https://news.example.com/bonkers-corner" }]);
+    const b = await findBrandOnWeb(bc);
+    expect(b).toMatchObject({ source: "web", label: "Bonkers Corner", country: "India", inceptionYear: 2015 });
+    expect(b?.webSources?.[0].url).toBe("https://news.example.com/bonkers-corner");
+  });
+
+  it("rejects answers without search results or without confirmation", async () => {
+    state.model = textModel(JSON.stringify({ found: true, home_country: "India" }));
+    expect(await findBrandOnWeb(bc)).toBeNull();
+    state.model = textModel(JSON.stringify({ found: false }), [{ url: "https://a.example.com" }]);
+    expect(await findBrandOnWeb(bc)).toBeNull();
   });
 });

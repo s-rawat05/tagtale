@@ -7,6 +7,7 @@ export type SourceKind =
   | "web" // found on a product page via web search
   | "rule" // derived by a documented dating rule
   | "seen" // observed in the photo by the vision model (not printed text)
+  | "estimate" // the AI's general-knowledge estimate (prices only), clearly labelled
   | "none"; // not found
 
 export interface SourceLink {

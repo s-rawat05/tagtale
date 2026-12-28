@@ -26,9 +26,20 @@ photos ──► 1. Read the tags ─────────► vision model, s
 | Web match | Found on a product page by web search, with links |
 | Rule | Worked out with a documented rule, with the reason |
 | Seen in photo | Observed by the vision model (colour, item type, wear) — not printed text |
+| AI estimate | Price ranges only, when no MRP is printed and no listing is found — the AI's estimate from brand, item and condition, always labelled |
 | Not found | No source had it |
 
 The summary paragraph is built from these fields with a template, so it can't add facts.
+
+### Getting the brand right
+
+A brand is matched on Wikidata only if the full name on the tag (or a known alias) is the same name **and** the entry is described as a clothing brand. "Bonkers Corner" will never resolve to "Bonkers" the candy or the cartoon. If the brand isn't on Wikidata (common for newer Indian labels), the report says so and leaves the facts blank, or uses a web search with linked sources when search is switched on.
+
+### Price
+
+1. **MRP on the tag** — exact, from the tag.
+2. **Listed price** — from a product page, when web search finds the exact item.
+3. **New price** and **second-hand value** — ranges marked **AI estimate**, based on the brand, item, material, MRP and visible condition. Not live prices.
 
 ### Authenticity, honestly
 
@@ -68,6 +79,8 @@ Environment variables:
 |---|---|---|
 | `GOOGLE_GENERATIVE_AI_API_KEY` | — | Use Google AI Studio instead of AI Gateway |
 | `GOOGLE_MODEL` | `gemini-3.5-flash-lite` | Gemini model when using Google AI Studio |
+| `GOOGLE_SEARCH` | off | Set to `on` once the Google project has billing, to turn on Google Search grounding |
+| `WEB_SEARCH` | on | Set to `off` to never search the web |
 | `VISION_MODEL` | `google/gemini-3.7-flash` | Tag-reading model on AI Gateway |
 | `SEARCH_MODEL` | `perplexity/sonar` | Product-search model on AI Gateway |
 

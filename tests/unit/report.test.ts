@@ -50,6 +50,53 @@ describe("buildReport", () => {
     expect(f?.evidence).toMatch(/no style code or barcode/);
   });
 
+  it("shows price estimates as AI estimates, never as facts", () => {
+    const x = extraction({
+      brand: q("Bonkers Corner"),
+      price_estimate: { currency: "INR", new_low: 999, new_high: 1799, secondhand_low: 300, secondhand_high: 700, basis: "Indian streetwear brand; cotton joggers." },
+    });
+    const r = report(x);
+    expect(field(r, "New price")).toMatchObject({ value: "₹999–₹1,799", source: "estimate", confidence: "low" });
+    expect(field(r, "Second-hand value")).toMatchObject({ value: "₹300–₹700", source: "estimate" });
+    expect(r.highlights.find((h) => h.key === "price")).toMatchObject({ value: "Up to ₹1,799 new", source: "estimate" });
+    expect(r.summary).toContain("about ₹999–₹1,799 (AI estimate)");
+  });
+
+  it("prefers the printed MRP over any estimate", () => {
+    const x = extraction({
+      brand: q("Allen Solly"),
+      india: { mrp: "₹2,499 (Incl. of all taxes)", mfd_or_packed: null, marketed_by: null, manufactured_by: null, imported_by: null, customer_care: null, mentions_gst: false },
+      price_estimate: { currency: "INR", new_low: 2000, new_high: 2600, secondhand_low: null, secondhand_high: null, basis: "MRP printed." },
+    });
+    const r = report(x);
+    expect(r.highlights.find((h) => h.key === "price")).toMatchObject({ value: "₹2,499 (Incl. of all taxes)", source: "tag" });
+    expect(field(r, "New price")?.confidence).toBe("medium");
+  });
+
+  it("drops impossible price estimates", () => {
+    const r = report(extraction({ brand: q("X"), price_estimate: { currency: "INR", new_low: 5000, new_high: 100, secondhand_low: -1, secondhand_high: 10, basis: "" } }));
+    expect(field(r, "New price")?.value).toBeNull();
+    expect(r.highlights.find((h) => h.key === "price")?.value).toBe("Not found");
+  });
+
+  it("says when a brand isn't on Wikidata instead of guessing", () => {
+    const x = extraction({
+      brand: q("Bonkers Corner"),
+      india: { mrp: null, mfd_or_packed: null, marketed_by: "Bonkers Corner, Mumbai", manufactured_by: null, imported_by: null, customer_care: null, mentions_gst: false },
+    });
+    const r = report(x, null);
+    expect(field(r, "Matched brand")?.value).toBeNull();
+    expect(field(r, "Matched brand")?.evidence).toMatch(/isn't on Wikidata.*Bonkers Corner, Mumbai/);
+    expect(r.highlights.find((h) => h.key === "home")).toMatchObject({ value: "Not found", source: "none" });
+  });
+
+  it("labels brand facts found on the web as web, with links", () => {
+    const b = brandFacts({ source: "web", label: "Bonkers Corner", country: "India", webSources: [{ title: "about", url: "https://example.com/about" }] });
+    const r = report(extraction({ brand: q("Bonkers Corner") }), b);
+    expect(field(r, "Brand's home country")).toMatchObject({ value: "India", source: "web" });
+    expect(field(r, "Brand's home country")?.links?.[0].url).toBe("https://example.com/about");
+  });
+
   it("builds the summary only from fields, with natural country names", () => {
     const r = report(extraction({ brand: q("Levi's"), made_in: q("United States", "MADE IN U.S.A.") }), brandFacts());
     expect(r.summary).toContain("The brand is from the United States; this piece was made in the United States.");
@@ -61,9 +108,9 @@ describe("buildReport", () => {
     expect(r.verdict).toBe("cant_tell");
   });
 
-  it("returns seven highlight cards ending with the verdict", () => {
+  it("returns eight highlight cards ending with the verdict", () => {
     const r = report(extraction({ brand: q("Nike") }));
-    expect(r.highlights).toHaveLength(7);
+    expect(r.highlights).toHaveLength(8);
     expect(r.highlights.at(-1)).toMatchObject({ key: "verdict", label: "Authenticity" });
     expect(r.highlights[0]).toMatchObject({ label: "Brand", value: "Nike", source: "tag" });
   });

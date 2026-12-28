@@ -6,10 +6,14 @@ const m = vi.hoisted(() => ({
   extract: vi.fn(),
   brand: vi.fn(),
   product: vi.fn(),
+  webBrand: vi.fn(),
+  search: { on: true },
+  noted: vi.fn(),
 }));
 vi.mock("@/lib/extract", () => ({ extractFromPhotos: m.extract }));
 vi.mock("@/lib/wikidata", () => ({ lookupBrand: m.brand }));
-vi.mock("@/lib/product", () => ({ findProduct: m.product }));
+vi.mock("@/lib/product", () => ({ findProduct: m.product, findBrandOnWeb: m.webBrand }));
+vi.mock("@/lib/models", () => ({ searchAvailable: () => m.search.on, noteSearchError: m.noted }));
 
 import { runPipeline } from "@/lib/pipeline";
 
@@ -24,6 +28,40 @@ describe("runPipeline", () => {
     m.extract.mockReset();
     m.brand.mockReset();
     m.product.mockReset();
+    m.webBrand.mockReset();
+    m.noted.mockReset();
+    m.search.on = true;
+    m.product.mockResolvedValue(null);
+    m.webBrand.mockResolvedValue(null);
+    m.brand.mockResolvedValue(null);
+  });
+
+  it("doesn't search the web when search is off, and says so", async () => {
+    m.search.on = false;
+    m.extract.mockResolvedValue(extraction({ brand: q("Bonkers Corner"), style_code: q("BC-123") }));
+    m.brand.mockResolvedValue(null);
+    const events = await run();
+    expect(m.product).not.toHaveBeenCalled();
+    expect(m.webBrand).not.toHaveBeenCalled();
+    const last = events.at(-1)!;
+    if (last.type !== "report") throw new Error("no report");
+    expect(last.report.warnings.join(" ")).toMatch(/Web search is off/);
+  });
+
+  it("looks the brand up on the web only when Wikidata doesn't have it", async () => {
+    m.extract.mockResolvedValue(extraction({ brand: q("Bonkers Corner") }));
+    m.brand.mockResolvedValue(null);
+    m.webBrand.mockResolvedValue(brandFacts({ source: "web", label: "Bonkers Corner", country: "India" }));
+    const events = await run();
+    expect(m.webBrand).toHaveBeenCalledTimes(1);
+    const last = events.at(-1)!;
+    if (last.type !== "report") throw new Error("no report");
+    expect(last.report.highlights.find((h) => h.key === "home")).toMatchObject({ value: "India", source: "web" });
+
+    m.webBrand.mockClear();
+    m.brand.mockResolvedValue(brandFacts());
+    await run();
+    expect(m.webBrand).not.toHaveBeenCalled();
   });
 
   it("reports every step in order and ends with the report", async () => {
@@ -52,6 +90,7 @@ describe("runPipeline", () => {
     m.extract.mockResolvedValue(extraction({ brand: q("Zara") }));
     m.brand.mockRejectedValue(new Error("Wikidata returned 503"));
     m.product.mockRejectedValue(new Error("timeout"));
+    m.webBrand.mockResolvedValue(null);
     const events = await run();
     const last = events.at(-1)!;
     expect(last.type).toBe("report");
@@ -65,7 +104,8 @@ describe("runPipeline", () => {
     const events = await run();
     const last = events.at(-1)!;
     if (last.type !== "report") throw new Error("no report");
-    expect(last.report.warnings[0]).toMatch(/over its limit/);
+    expect(last.report.warnings.join(" ")).toMatch(/over its limit/);
+    expect(m.noted).toHaveBeenCalled();
   });
 
   it.each([

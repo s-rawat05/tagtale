@@ -276,6 +276,7 @@ img { max-width: 100%; display: block; }
 .chip-web { background: #dff1ff; color: #12507f; }
 .chip-rule { background: #fff0d6; color: #7a4a05; }
 .chip-seen { background: #efe7e5; color: #5d4541; }
+.chip-estimate { background: #fff4e5; color: #8a4b0f; border: 1px dashed #e0a45c; }
 .chip-none { background: transparent; color: #9a7c77; border: 1px dashed #d6bdb8; }
 .arc-card .chip-none { color: #e3c8c2; border-color: rgba(255, 220, 210, 0.4); }
 
@@ -327,7 +328,8 @@ details.words pre { white-space: pre-wrap; font-family: var(--sans); font-size: 
 .stage > * { position: relative; z-index: 1; }
 .stage .lede { color: var(--deep-muted); }
 .sparkle { position: absolute; width: 22px; height: 22px; color: #fff; z-index: 1; }
-.legend { max-width: 860px; margin: 46px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; text-align: left; }
+.legend { max-width: 1080px; margin: 46px auto 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; text-align: left; }
+@media (max-width: 1000px) { .legend { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 760px) { .legend { grid-template-columns: 1fr; } }
 .legend div { background: color-mix(in srgb, var(--deep-bg-2) 85%, transparent); border: 1px solid var(--deep-line); border-radius: 20px; padding: 16px 18px; }
 .legend p { margin: 8px 0 0; font-size: 14px; color: var(--deep-muted); }

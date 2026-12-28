@@ -6,7 +6,7 @@ const item = (id: string) => ({ mainsnak: { datavalue: { value: { id } } }, rank
 const year = (y: number) => ({ mainsnak: { datavalue: { value: { time: `+${y}-00-00T00:00:00Z` } } }, rank: "normal" });
 
 /** Fake Wikidata API: answers search, full-text search and entity lookups from tables. */
-function fakeWikidata(opts: { quick: { id: string; label: string; description?: string }[]; full?: string[]; entities: Record<string, Ent> }) {
+function fakeWikidata(opts: { quick: { id: string; label: string; description?: string; match?: { type: string; text: string } }[]; full?: string[]; entities: Record<string, Ent> }) {
   const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
     expect((init?.headers as Record<string, string>)["User-Agent"]).toMatch(/^Tagtale\//);
     const u = new URL(String(input));
@@ -60,6 +60,32 @@ describe("lookupBrand", () => {
     expect(b?.qid).toBe("Q147662");
     expect(b?.country).toBe("Spain");
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes("list=search"))).toBe(true);
+  });
+
+  it("never turns a clothing label into a same-named candy, show or game", async () => {
+    fakeWikidata({
+      quick: [
+        { id: "Q50", label: "Bonkers", description: "candy brand" },
+        { id: "Q51", label: "Bonkers", description: "1993–1994 American animated television series" },
+      ],
+      full: ["Q50"],
+      entities: { Q50: { label: "Bonkers", description: "candy brand" } },
+    });
+    expect(await lookupBrand("Bonkers Corner")).toBeNull();
+    expect(await lookupBrand("Bonkers")).toBeNull();
+  });
+
+  it("accepts a match on an alias, ignoring words like Co. or India", async () => {
+    fakeWikidata({
+      quick: [{ id: "Q60", label: "Levi Strauss & Co.", description: "American clothing company", match: { type: "alias", text: "Levi's" } }],
+      entities: { Q60: { label: "Levi Strauss & Co.", description: "American clothing company" } },
+    });
+    expect((await lookupBrand("Levi's"))?.qid).toBe("Q60");
+    fakeWikidata({
+      quick: [{ id: "Q61", label: "Peter England", description: "Indian menswear brand" }],
+      entities: { Q61: { label: "Peter England", description: "Indian menswear brand" } },
+    });
+    expect((await lookupBrand("Peter England India"))?.qid).toBe("Q61");
   });
 
   it("returns null when nothing looks like a brand", async () => {

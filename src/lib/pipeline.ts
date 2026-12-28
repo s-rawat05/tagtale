@@ -1,6 +1,7 @@
 import { extractFromPhotos, type Extraction } from "./extract";
 import { lookupBrand, type BrandFacts } from "./wikidata";
-import { findProduct, type ProductMatch } from "./product";
+import { findBrandOnWeb, findProduct, type ProductMatch } from "./product";
+import { noteSearchError, searchAvailable } from "./models";
 import { estimateEra } from "./dating";
 import { runChecks } from "./authenticity";
 import { buildReport } from "./report";
@@ -40,26 +41,32 @@ export async function runPipeline(images: { dataUrl: string; hint?: string }[], 
     }
 
     send({ type: "step", step: "brand" });
+    const searchFailed = (what: string) => (err: unknown) => {
+      console.error(`${what} failed`, err);
+      noteSearchError(err);
+      const m = err instanceof Error ? err.message : String(err);
+      warnings.push(
+        /quota|rate.?limit|429/i.test(m)
+          ? `${what} is over its limit (free AI tiers allow very few searches), so those details are missing.`
+          : `${what} didn't respond, so those details are missing.`,
+      );
+      return null;
+    };
+    const canSearch = searchAvailable();
+    if (x.brand && !canSearch) warnings.push("Web search is off on this deployment (the free AI tier doesn't include it), so exact product details and listing prices aren't looked up.");
+
+    // Wikidata first; if the brand isn't there, a sourced web lookup when search is available.
     const brandP: Promise<BrandFacts | null> = x.brand
-      ? lookupBrand(x.brand.value).catch((err) => {
-          console.error("wikidata failed", err);
-          warnings.push("Brand lookup (Wikidata) didn't respond, so brand facts are missing.");
-          return null;
-        })
+      ? lookupBrand(x.brand.value)
+          .catch((err) => {
+            console.error("wikidata failed", err);
+            warnings.push("Brand lookup (Wikidata) didn't respond, so brand facts are missing.");
+            return null;
+          })
+          .then((b) => (b || !canSearch ? b : findBrandOnWeb(x).catch(searchFailed("Brand web search"))))
       : Promise.resolve(null);
 
-    const productP: Promise<ProductMatch | null> = x.brand
-      ? findProduct(x).catch((err) => {
-          console.error("product search failed", err);
-          const m = err instanceof Error ? err.message : String(err);
-          warnings.push(
-            /quota|rate.?limit|429/i.test(m)
-              ? "Product web search is over its limit (free AI tiers allow very few searches), so product details are missing."
-              : "Product web search didn't respond, so product details are missing.",
-          );
-          return null;
-        })
-      : Promise.resolve(null);
+    const productP: Promise<ProductMatch | null> = x.brand && canSearch ? findProduct(x).catch(searchFailed("Product web search")) : Promise.resolve(null);
 
     const brand = await brandP;
     send({ type: "step", step: "product" });

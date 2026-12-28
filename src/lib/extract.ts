@@ -28,7 +28,9 @@ export const ExtractionSchema = z.object({
   tag_status: z
     .enum(["intact", "partly_cut_or_faded", "missing_or_unreadable"])
     .describe("State of the tags across all photos."),
-  brand: Quoted.nullable().describe("Brand name as printed on a label. Null if no label shows it."),
+  brand: Quoted.nullable().describe(
+    "The full brand name exactly as printed, with every word of it (e.g. 'Bonkers Corner', not 'Bonkers'; 'Allen Solly', not 'Allen'). Read stylised logos completely. Null if no label shows it.",
+  ),
   line_or_subbrand: Quoted.nullable().describe("Sub-brand or product line printed on the label, if any."),
   logo_on_garment: z
     .string()
@@ -99,6 +101,19 @@ export const ExtractionSchema = z.object({
   condition_notes: z
     .array(z.string())
     .describe("Visible wear: stains, fading, pilling, holes, repairs. Empty if none visible."),
+  price_estimate: z
+    .object({
+      currency: z.string().describe("ISO currency code. 'INR' unless the tag's MRP shows another currency."),
+      new_low: z.number().nullable().describe("Low end of the usual price for this item new."),
+      new_high: z.number().nullable().describe("High end of the usual price for this item new."),
+      secondhand_low: z.number().nullable().describe("Low end of a fair second-hand price, given the visible condition."),
+      secondhand_high: z.number().nullable().describe("High end of a fair second-hand price, given the visible condition."),
+      basis: z.string().describe("One short sentence on what the estimate rests on: brand price tier, item type, material, printed MRP, visible condition."),
+    })
+    .nullable()
+    .describe(
+      "THE ONLY FIELD WHERE YOU MAY USE GENERAL KNOWLEDGE. Typical prices in India for this brand and item type. If an MRP is printed, the new range must centre on it. Null if you don't know this brand's prices.",
+    ),
   red_flag_observations: z
     .array(
       z.object({
@@ -123,7 +138,9 @@ Rules:
 - Every quote must be text you can actually see in the photo, copied exactly (keep original spelling and capitalisation).
 - Decode care symbols into plain English only when you can see them clearly.
 - 'garment_type', 'colors', 'condition_notes' and 'logo_on_garment' are observations of the garment, not tag text.
-- For red flags, report only specific visible problems. Being unfamiliar with a label design is not a red flag.`;
+- For red flags, report only specific visible problems. Being unfamiliar with a label design is not a red flag.
+- Read the brand name in full, every word, exactly as printed. Never shorten it to a more famous name.
+- Exception: 'price_estimate' is the one field where you may use general knowledge of typical prices. It is shown to users as an estimate. Leave it null if you don't know the brand.`;
 
 export async function extractFromPhotos(
   images: { dataUrl: string; hint?: string }[],

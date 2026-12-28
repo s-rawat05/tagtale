@@ -57,7 +57,7 @@ test("home page shows the hero, the scanner and the sources section", async ({ p
   await expect(page.getByRole("img", { name: /Tally/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Read the tags" })).toBeDisabled();
   await expect(page.getByRole("heading", { name: /nothing here/ })).toBeAttached();
-  await expect(page.locator(".legend .chip")).toHaveCount(6);
+  await expect(page.locator(".legend .chip")).toHaveCount(7);
 });
 
 test("adding and removing a photo", async ({ page }) => {
@@ -98,7 +98,7 @@ test("a full scan: progress, then the sourced report", async ({ page }) => {
   expect(Math.max(...dims)).toBeLessThanOrEqual(1600);
 
   await expect(page.locator(".summary")).toContainText("Test Runner");
-  await expect(page.locator(".arc-card")).toHaveCount(7);
+  await expect(page.locator(".arc-card")).toHaveCount(8);
   await expect(page.locator(".rsec")).toHaveCount(8);
   await expect(page.locator(".verdict-word")).toHaveText("Consistent");
   await expect(page.locator(".rsec").first().getByText("From the tag").first()).toBeVisible();

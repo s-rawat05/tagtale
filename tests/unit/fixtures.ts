@@ -28,6 +28,7 @@ export function extraction(over: Partial<Extraction> = {}): Extraction {
     qr_code_present: false,
     india: null,
     condition_notes: [],
+    price_estimate: null,
     red_flag_observations: [],
     ...over,
   };
@@ -37,6 +38,7 @@ export const q = (value: string, quote = value.toUpperCase(), photo = 1) => ({ v
 
 export function brandFacts(over: Partial<BrandFacts> = {}): BrandFacts {
   return {
+    source: "wikidata",
     qid: "Q1",
     label: "Test Brand",
     description: "clothing brand",

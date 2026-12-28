@@ -28,7 +28,7 @@ const SPARKLES = [
   { left: "90%", top: "72%", s: 14 },
 ];
 
-const LEGEND: SourceKind[] = ["tag", "wikidata", "web", "rule", "seen", "none"];
+const LEGEND: SourceKind[] = ["tag", "wikidata", "web", "rule", "seen", "estimate", "none"];
 
 function Sparkle({ size }: { size: number }) {
   return (
@@ -104,7 +104,7 @@ export default function Home() {
             <span className="accent">every answer has a source</span>
           </h2>
           <p className="lede">
-            The AI only reads what&apos;s printed on the tags. Brand facts come from Wikidata, product details from pages found by web search, and the era from documented tag-history rules. If no source has an answer, the report says “Not found”.
+            The AI only reads what&apos;s printed on the tags. Brand facts come from Wikidata, product details from pages found by web search, and the era from documented tag-history rules. Price ranges without a printed MRP are marked as AI estimates. If no source has an answer, the report says “Not found”.
           </p>
           <div className="legend">
             {LEGEND.map((k) => (

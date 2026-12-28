@@ -2,6 +2,7 @@ import { generateText } from "ai";
 import type { Extraction } from "./extract";
 import type { SourceLink } from "./types";
 import { searchModel } from "./models";
+import type { BrandFacts } from "./wikidata";
 
 // Step 3: find the exact retail product with a web-search model. The answer is only
 // accepted with the URLs the search actually returned, so links can't be made up.
@@ -72,7 +73,7 @@ Return JSON:
 "exact" means a page shows the same style code (or the same barcode). "likely" means same brand and a closely matching description but no code match.`,
     maxOutputTokens: 700,
     temperature: 0,
-    maxRetries: 1,
+    maxRetries: 0,
   });
 
   const sources: SourceLink[] = [];
@@ -112,5 +113,69 @@ Return JSON:
     productUrl,
     note: str(j.note),
     sources: sources.slice(0, 6),
+  };
+}
+
+function urlSources(result: { sources?: { sourceType: string; url?: string; title?: string }[] }): SourceLink[] {
+  const out: SourceLink[] = [];
+  const seen = new Set<string>();
+  for (const s of result.sources ?? []) {
+    if (s.sourceType === "url" && s.url && !seen.has(s.url)) {
+      seen.add(s.url);
+      out.push({ title: s.title || new URL(s.url).hostname.replace(/^www\./, ""), url: s.url });
+    }
+  }
+  return out;
+}
+
+/**
+ * Brand facts from the web, used only when the brand isn't on Wikidata (common for newer
+ * Indian labels). Accepted only with real search results, and only if a page confirms a
+ * clothing brand with this exact name.
+ */
+export async function findBrandOnWeb(x: Extraction): Promise<BrandFacts | null> {
+  const brand = x.brand?.value;
+  if (!brand) return null;
+  const { model, tools } = searchModel();
+  const result = await generateText({
+    model,
+    tools,
+    system:
+      "You look up clothing brands with web search. Use only facts stated on pages you found. If no page confirms a clothing brand with exactly this name, say found:false. Reply with one JSON object and nothing else.",
+    prompt: `Clothing brand printed on a tag: "${brand}"${x.india?.marketed_by ? `\nThe tag says marketed by: ${x.india.marketed_by}` : ""}${x.made_in ? `\nMade in: ${x.made_in.value}` : ""}
+
+Return JSON:
+{"found": boolean,
+ "brand_name": string|null,
+ "home_country": string|null,     // country the brand is based in
+ "founded_year": number|null,
+ "headquarters": string|null,
+ "parent_company": string|null,
+ "website": string|null,
+ "description": string|null}       // e.g. "Indian streetwear brand"`,
+    maxOutputTokens: 500,
+    temperature: 0,
+    maxRetries: 0,
+  });
+  const sources = urlSources(result);
+  const j = firstJson(result.text);
+  if (!j || j.found !== true || !sources.length) return null;
+  const year = typeof j.founded_year === "number" && j.founded_year > 1700 && j.founded_year <= new Date().getFullYear() ? j.founded_year : null;
+  return {
+    source: "web",
+    qid: "",
+    label: str(j.brand_name) ?? brand,
+    description: str(j.description),
+    wikidataUrl: sources[0].url,
+    countryOfOrigin: null,
+    country: str(j.home_country),
+    headquarters: str(j.headquarters),
+    inceptionYear: year,
+    parent: str(j.parent_company),
+    ownedBy: null,
+    founders: [],
+    website: str(j.website),
+    fromParent: null,
+    webSources: sources.slice(0, 4),
   };
 }

@@ -28,9 +28,12 @@ export function buildReport(args: {
   warnings: string[];
 }): Report {
   const { x, brand, product, era, checks, verdict, verdictReason, warnings } = args;
-  const wdLink = brand ? [{ title: `Wikidata: ${brand.label}`, url: brand.wikidataUrl }] : undefined;
+  const fromWeb = brand?.source === "web";
+  const wdLink = brand ? (fromWeb ? brand.webSources : [{ title: `Wikidata: ${brand.label}`, url: brand.wikidataUrl }]) : undefined;
+  const brandSource: Field["source"] = fromWeb ? "web" : "wikidata";
   const wd = (label: string, v: string | number | null | undefined, prop: string, key?: string): Field => {
     if (!brand || v === null || v === undefined || v === "") return nf(label);
+    if (fromWeb) return { label, value: String(v), source: "web", evidence: "Not on Wikidata; found on the web pages linked", links: wdLink };
     const viaParent = key && brand.fromParent?.fields.includes(key);
     return viaParent
       ? { label, value: String(v), source: "wikidata", evidence: `Wikidata property ${prop}, taken from the parent company ${brand.fromParent!.label}`, links: [{ title: `Wikidata: ${brand.fromParent!.label}`, url: brand.fromParent!.url }] }
@@ -63,13 +66,15 @@ export function buildReport(args: {
     id: "brand",
     title: "About the brand",
     fields: [
-      brand ? { label: "Matched brand", value: brand.description ? `${brand.label} — ${brand.description}` : brand.label, source: "wikidata", links: wdLink } : nf("Matched brand"),
+      brand
+        ? { label: "Matched brand", value: brand.description ? `${brand.label} — ${brand.description}` : brand.label, source: brandSource, links: wdLink }
+        : { ...nf("Matched brand"), evidence: x.brand ? `“${x.brand.value}” isn't on Wikidata${x.india?.marketed_by ? `. The tag names the company: ${x.india.marketed_by}` : ""}. Facts are left blank rather than guessed.` : undefined },
       wd("Brand's home country", homeCountry, brand?.countryOfOrigin ? "P495 (country of origin)" : "P17 (country)", brand?.countryOfOrigin ? "countryOfOrigin" : "country"),
       opt(wd("Headquarters", brand?.headquarters, "P159", "headquarters")),
       wd("Founded", brand?.inceptionYear, "P571", "inceptionYear"),
       opt(wd("Founders", brand?.founders.join(", "), "P112", "founders")),
       wd("Parent company", brand?.parent ?? brand?.ownedBy, brand?.parent ? "P749" : "P127"),
-      brand?.website ? { label: "Official website", value: brand.website, source: "wikidata", links: [{ title: "Official website", url: brand.website }] } : opt(nf("Official website")),
+      brand?.website ? { label: "Official website", value: brand.website, source: brandSource, links: [{ title: "Official website", url: brand.website }] } : opt(nf("Official website")),
     ],
   };
 
@@ -112,10 +117,20 @@ export function buildReport(args: {
     ],
   };
 
+  const pe = cleanEstimate(x.price_estimate);
   const price: ReportSection = {
     id: "price",
     title: "Price",
-    fields: [opt(plainTag("MRP on tag", x.india?.mrp)), web("Original retail price", product?.originalPrice)],
+    fields: [
+      opt(plainTag("MRP on tag", x.india?.mrp)),
+      opt(web("Listed price", product?.originalPrice)),
+      pe?.newRange
+        ? { label: "New price", value: pe.newRange, source: "estimate", evidence: pe.basis, confidence: x.india?.mrp ? "medium" : "low" }
+        : { ...nf("New price"), evidence: "The AI didn't know this brand's prices, so no estimate is shown." },
+      pe?.usedRange
+        ? { label: "Second-hand value", value: pe.usedRange, source: "estimate", evidence: "A fair thrift or resale price for this condition. Check recent listings before you pay.", confidence: "low" }
+        : opt(nf("Second-hand value")),
+    ],
   };
 
   const condition: ReportSection = {
@@ -132,11 +147,16 @@ export function buildReport(args: {
 
   const highlights: HighlightCard[] = [
     { key: "brand", label: "Brand", value: x.brand?.value ?? "Not found", source: x.brand ? "tag" : "none", note: brand ? brand.label : undefined },
-    { key: "home", label: "Brand from", value: homeCountry ?? "Not found", source: homeCountry ? "wikidata" : "none" },
+    { key: "home", label: "Brand from", value: homeCountry ?? "Not found", source: homeCountry ? brandSource : "none", note: homeCountry ? undefined : x.brand ? "This brand isn't on Wikidata, so its home country is left blank rather than guessed." : undefined },
     { key: "made", label: "Made in", value: x.made_in?.value ?? "Not found", source: x.made_in ? "tag" : "none" },
     { key: "era", label: era.exact ? "Made" : "Era", value: era.label ?? "Not found", source: era.label ? (era.exact ? "tag" : "rule") : "none" },
     { key: "material", label: "Material", value: x.fibres.length ? x.fibres.slice(0, 2).map((f) => `${f.percent !== null ? `${f.percent}% ` : ""}${f.fibre}`).join(", ") : "Not found", source: x.fibres.length ? "tag" : "none" },
     { key: "product", label: "Product", value: product && product.match !== "none" && product.productName ? product.productName : "Not found", source: product && product.match !== "none" && product.productName ? "web" : "none" },
+    x.india?.mrp
+      ? { key: "price", label: "Price", value: x.india.mrp, source: "tag", note: "MRP printed on the tag." }
+      : pe?.newHigh
+        ? { key: "price", label: "Price", value: `Up to ${pe.newHigh} new`, source: "estimate", note: `AI estimate: ${pe.newRange} new${pe.usedRange ? `, ${pe.usedRange} second-hand` : ""}. Not a live price.` }
+        : { key: "price", label: "Price", value: "Not found", source: "none" },
     { key: "verdict", label: "Authenticity", value: verdictLabel[verdict], source: "rule", note: verdictReason },
   ];
 
@@ -152,6 +172,31 @@ export function buildReport(args: {
     era,
     photos: x.photos.map((p) => ({ index: p.photo, kind: p.kind, readable: p.readable, transcription: p.transcription })),
     warnings,
+  };
+}
+
+function money(n: number, currency: string) {
+  try {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
+  } catch {
+    return `${currency} ${Math.round(n).toLocaleString("en-IN")}`;
+  }
+}
+
+/** Validate the model's price estimate and format it. Drops anything implausible. */
+export function cleanEstimate(e: Extraction["price_estimate"]) {
+  if (!e) return null;
+  const cur = /^[A-Z]{3}$/.test(e.currency ?? "") ? e.currency : "INR";
+  const ok = (lo: number | null, hi: number | null) => lo !== null && hi !== null && lo > 0 && hi >= lo && hi < 10_000_000;
+  const range = (lo: number, hi: number) => (lo === hi ? money(lo, cur) : `${money(lo, cur)}–${money(hi, cur)}`);
+  const newOk = ok(e.new_low, e.new_high);
+  const usedOk = ok(e.secondhand_low, e.secondhand_high);
+  if (!newOk && !usedOk) return null;
+  return {
+    newRange: newOk ? range(e.new_low!, e.new_high!) : null,
+    newHigh: newOk ? money(e.new_high!, cur) : null,
+    usedRange: usedOk ? range(e.secondhand_low!, e.secondhand_high!) : null,
+    basis: e.basis,
   };
 }
 
@@ -173,6 +218,9 @@ function buildSummary(x: Extraction, brand: BrandFacts | null, product: ProductM
   else if (x.made_in) parts.push(`Made in ${place(x.made_in.value)}.`);
   if (era.exact) parts.push(`Tag date: ${era.exact}.`);
   else if (era.label && !era.conflict) parts.push(`Tag clues date it to ${era.label.replace(/^Before/, "before")}.`);
+  const pe = cleanEstimate(x.price_estimate);
+  if (x.india?.mrp) parts.push(`The tag's MRP is ${x.india.mrp}.`);
+  else if (pe?.newRange) parts.push(`New, it usually costs about ${pe.newRange} (AI estimate).`);
   const v = { consistent: "The checks that could run are consistent with a genuine item.", red_flags: "Some checks raised red flags — read them below.", cant_tell: "There isn't enough evidence to judge authenticity." }[verdict];
   parts.push(v);
   return parts.join(" ");

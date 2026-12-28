@@ -4,10 +4,17 @@
 const API = "https://www.wikidata.org/w/api.php";
 const UA = "Tagtale/0.1 (student hackathon project; https://github.com/s-rawat05/tagtale)";
 
-const BRAND_WORDS =
-  /(cloth|fashion|apparel|brand|retail|company|footwear|sportswear|denim|garment|textile|luxury|outdoor|wear|shoe|design house|manufacturer|corporation|chain|label)/i;
+// The description must be about clothing. Generic words like "brand" or "company" are not
+// enough: "Bonkers" the candy brand must never match a "Bonkers Corner" clothing label.
+const CLOTHING_WORDS =
+  /(cloth|fashion|apparel|garment|\bwear\b|\w+wear\b|footwear|shoe|sneaker|denim|jeans|textile|couture|outfitter|lingerie|knitwear|tailor|boutique|handloom)/i;
+
+// Words that don't change which brand a name refers to.
+const NAME_NOISE = /\b(the|co|company|inc|ltd|limited|pvt|private|llc|corp|corporation|clothing|apparel|india|international|group)\b/g;
 
 export interface BrandFacts {
+  /** Where these facts came from. */
+  source: "wikidata" | "web";
   qid: string;
   label: string;
   description: string | null;
@@ -20,6 +27,8 @@ export interface BrandFacts {
   ownedBy: string | null; // P127
   founders: string[]; // P112
   website: string | null; // P856
+  /** Pages the facts came from, when source is "web". */
+  webSources?: { title: string; url: string }[];
   /** Fields filled from the parent/owner company when the brand item lacks them. */
   fromParent: { label: string; url: string; fields: string[] } | null;
 }
@@ -48,27 +57,33 @@ interface SearchHit {
   id: string;
   label?: string;
   description?: string;
+  match?: { type?: string; text?: string };
 }
 
-function scoreHits(name: string, hits: SearchHit[]): SearchHit | null {
-  const target = norm(name);
-  let best: { hit: SearchHit; score: number } | null = null;
+export function brandKey(s: string) {
+  return norm(s.toLowerCase().replace(/&/g, " and ").replace(NAME_NOISE, " "));
+}
+
+/**
+ * Accept a hit only if its name (or the alias it matched) is the same brand name as the tag,
+ * and its description is about clothing. Otherwise return null: "Not found" beats a wrong brand.
+ */
+function pickHit(name: string, hits: SearchHit[]): SearchHit | null {
+  const target = brandKey(name);
+  if (!target) return null;
   for (const hit of hits) {
-    let score = 0;
-    const label = norm(hit.label ?? "");
-    if (label === target) score += 3;
-    else if (label.startsWith(target) || target.startsWith(label)) score += 1;
-    if (hit.description && BRAND_WORDS.test(hit.description)) score += 3;
-    if (!best || score > best.score) best = { hit, score };
+    const names = [hit.label, hit.match?.text].filter(Boolean).map((n) => brandKey(n!));
+    const sameName = names.includes(target);
+    const aboutClothing = Boolean(hit.description && CLOTHING_WORDS.test(hit.description));
+    if (sameName && aboutClothing) return hit;
   }
-  // Require a brand-like description AND a name match, so "Gap" doesn't resolve to a gap in a fence.
-  return best && best.score >= 4 ? best.hit : null;
+  return null;
 }
 
 async function findBrand(name: string): Promise<SearchHit | null> {
   // 1. Quick label search.
   const data = await wd({ action: "wbsearchentities", search: name, language: "en", uselang: "en", type: "item", limit: "25" });
-  const quick = scoreHits(name, (data.search as SearchHit[] | undefined) ?? []);
+  const quick = pickHit(name, (data.search as SearchHit[] | undefined) ?? []);
   if (quick) return quick;
 
   // 2. Common words like "Zara" bury the brand under people and places, so fall back
@@ -92,7 +107,7 @@ async function findBrand(name: string): Promise<SearchHit | null> {
       description: (e.descriptions as Record<string, { value: string }> | undefined)?.en?.value,
     };
   });
-  return scoreHits(name, hits);
+  return pickHit(name, hits);
 }
 
 /** Claims for a property, preferred-rank first, deprecated ones dropped. */
@@ -126,7 +141,7 @@ function claimYear(entity: Json, prop: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-type Core = Omit<BrandFacts, "qid" | "label" | "description" | "wikidataUrl" | "fromParent"> & { parentId: string | null };
+type Core = Omit<BrandFacts, "source" | "qid" | "label" | "description" | "wikidataUrl" | "fromParent"> & { parentId: string | null };
 
 async function readEntity(id: string): Promise<{ entity: Json; core: Core } | null> {
   const data = await wd({ action: "wbgetentities", ids: id, props: "labels|descriptions|claims", languages: "en" });
@@ -194,6 +209,7 @@ export async function lookupBrand(name: string): Promise<BrandFacts | null> {
   }
 
   return {
+    source: "wikidata",
     qid: hit.id,
     label: (entity.labels as Record<string, { value: string }>)?.en?.value ?? hit.label ?? name,
     description: (entity.descriptions as Record<string, { value: string }>)?.en?.value ?? null,

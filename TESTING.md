@@ -14,7 +14,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, unit tests, build and brow
 
 ## What's covered
 
-### Unit and API tests — `tests/unit` (70 tests)
+### Unit and API tests — `tests/unit` (81 tests)
 
 | Area | What's checked |
 |---|---|
@@ -63,6 +63,9 @@ Run on the production site (28 Dec 2026) with the free Google AI Studio key, usi
 2. The free AI Studio tier allows **20 requests a day** for this model and **no Search grounding**, so the product search failed with a quota error → the app now searches only when the tag has a style code or barcode, and explains quota errors in plain words.
 3. The model repeated a photo entry for a single photo → extra or invented photo entries are now dropped.
 4. Risk spotted: jeans patches print "San Francisco, Cal." with no ZIP code, which the ZIP rule would date before 1963 → logo and patch place names are now excluded from the address field.
+
+5. A user's "Bonkers Corner" joggers were matched to "Bonkers", a candy brand: the matcher accepted any description containing "brand" and only part of the name → matching now needs the same full name (or alias) and a clothing description; the AI is told to read the whole brand name; unmatched brands say "Not found" (tests cover the candy, cartoon and alias cases).
+6. Price estimates added and always labelled "AI estimate"; a printed MRP always wins.
 
 ## Still to do before the demo
 
