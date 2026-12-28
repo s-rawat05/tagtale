@@ -1,11 +1,10 @@
 import { generateText } from "ai";
 import type { Extraction } from "./extract";
 import type { SourceLink } from "./types";
+import { searchModel } from "./models";
 
 // Step 3: find the exact retail product with a web-search model. The answer is only
 // accepted with the URLs the search actually returned, so links can't be made up.
-
-export const SEARCH_MODEL = process.env.SEARCH_MODEL || "perplexity/sonar";
 
 export interface ProductMatch {
   match: "exact" | "likely" | "none";
@@ -48,8 +47,10 @@ export async function findProduct(x: Extraction): Promise<ProductMatch | null> {
     .filter(Boolean)
     .join("\n");
 
+  const { model, tools } = searchModel();
   const result = await generateText({
-    model: SEARCH_MODEL,
+    model,
+    tools,
     system:
       "You identify clothing products from tag details using web search. Use only facts stated on pages you found. If no page confirms a value, use null. Reply with one JSON object and nothing else.",
     prompt: `${clues}

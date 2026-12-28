@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.149",
     "@fontsource-variable/inter-tight": "^6.0.1",
     "@fontsource/instrument-serif": "^6.0.0",
     "ai": "^7.1.21",

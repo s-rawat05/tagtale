@@ -11,6 +11,9 @@ import type { StreamEvent } from "./types";
 
 function friendlyAIError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
+  if (/credit card|customer_verification_required/i.test(msg)) {
+    return "AI isn't switched on for this deployment yet. The owner needs to add a card in Vercel to unlock the free AI Gateway credit, or set a free Google AI Studio key as GOOGLE_GENERATIVE_AI_API_KEY.";
+  }
   if (/oidc|api key|unauthori[sz]ed|authentication|401|403/i.test(msg)) {
     return "The tag reader isn't connected to AI Gateway. On Vercel this works automatically; when running locally, add AI_GATEWAY_API_KEY to .env.local.";
   }

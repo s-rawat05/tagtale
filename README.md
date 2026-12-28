@@ -37,31 +37,37 @@ Tagtale doesn't say "original" or "1st copy". It runs checks (label vs logo, sty
 ## Stack
 
 - Next.js (App Router) + TypeScript, deployed on Vercel
-- Vercel AI SDK through Vercel AI Gateway — `google/gemini-3.7-flash` reads tags, `perplexity/sonar` searches for the product
+- Vercel AI SDK through Vercel AI Gateway — `google/gemini-3.7-flash` reads tags, `perplexity/sonar` searches for the product (or Gemini + Google Search grounding with a free Google AI Studio key)
 - Wikidata API for brand facts (free, no key)
 - Instrument Serif + Inter Tight (self-hosted via Fontsource), lucide-react icons
 - No database; photos are not stored
+
+## Turn on the AI (pick one)
+
+**Option A — Vercel AI Gateway (default).** On Vercel the app authenticates automatically, no key needed. Vercel releases the free AI Gateway credit only after a card is added to the team: Vercel dashboard → PRIME ERA → AI Gateway → add card.
+
+**Option B — free Google AI Studio key (no card).** Create a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey), then in Vercel → tagtale → Settings → Environment Variables add `GOOGLE_GENERATIVE_AI_API_KEY` and redeploy. Both AI steps then run on Gemini, with Google Search grounding for the product lookup. Free-tier traffic may be used by Google to improve its products, so don't upload private photos, and free-tier rate limits are low.
 
 ## Run locally
 
 ```bash
 npm install
-cp .env.example .env.local   # add your AI Gateway key
+cp .env.example .env.local   # add either AI_GATEWAY_API_KEY or GOOGLE_GENERATIVE_AI_API_KEY
 npm run dev
 ```
 
-Get an AI Gateway key in the Vercel dashboard (AI Gateway → API keys). On Vercel deployments no key is needed: the app authenticates with OIDC automatically.
-
 ## Deploy
 
-Import the repo into Vercel. The `PRIME ERA` team project is already linked; every push to `main` deploys. The team needs AI Gateway credits for scans to work.
+The repo is linked to the `tagtale` project in the PRIME ERA Vercel team; every push to `main` deploys to production.
 
-Optional environment variables:
+Environment variables:
 
-| Variable | Default |
-|---|---|
-| `VISION_MODEL` | `google/gemini-3.7-flash` |
-| `SEARCH_MODEL` | `perplexity/sonar` |
+| Variable | Default | Purpose |
+|---|---|---|
+| `GOOGLE_GENERATIVE_AI_API_KEY` | — | Use Google AI Studio instead of AI Gateway |
+| `GOOGLE_MODEL` | `gemini-2.5-flash` | Gemini model when using Google AI Studio |
+| `VISION_MODEL` | `google/gemini-3.7-flash` | Tag-reading model on AI Gateway |
+| `SEARCH_MODEL` | `perplexity/sonar` | Product-search model on AI Gateway |
 
 ## Project layout
 
@@ -73,6 +79,7 @@ src/lib/product.ts             product web search, source-checked links
 src/lib/dating.ts              era rules
 src/lib/authenticity.ts        checks and verdict
 src/lib/report.ts              report assembly and template summary
+src/lib/models.ts              AI Gateway or Google AI Studio switch
 src/components/                UI (Workbench, ArcCarousel, ReportView, Mascot…)
 PROMPT.md                      full build prompt to recreate the project with an AI coding tool
 ```

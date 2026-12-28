@@ -1,4 +1,6 @@
 import { runPipeline } from "@/lib/pipeline";
+import { lookupBrand } from "@/lib/wikidata";
+import { provider } from "@/lib/models";
 import type { StreamEvent } from "@/lib/types";
 
 // Temporary end-to-end check used during deployment. Disabled unless SELFTEST_KEY is set.
@@ -8,6 +10,9 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const key = process.env.SELFTEST_KEY;
   if (!key || url.searchParams.get("key") !== key) return new Response("Not found", { status: 404 });
+
+  const brand = url.searchParams.get("brand");
+  if (brand) return Response.json({ provider, brand: await lookupBrand(brand) });
 
   const file = url.searchParams.get("file");
   if (!file) return Response.json({ error: "file param required" }, { status: 400 });
@@ -21,5 +26,5 @@ export async function GET(req: Request) {
   const events: StreamEvent[] = [];
   const started = Date.now();
   await runPipeline([{ dataUrl: `data:${type};base64,${b64}`, hint: "Brand label" }], (e) => events.push(e));
-  return Response.json({ ms: Date.now() - started, events });
+  return Response.json({ provider, ms: Date.now() - started, events });
 }

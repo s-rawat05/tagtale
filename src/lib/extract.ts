@@ -1,5 +1,6 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
+import { visionModel } from "./models";
 
 // Step 1: read the tags. The vision model only transcribes and structures what is
 // visibly printed. It is told not to use outside knowledge, so every value here can
@@ -122,8 +123,6 @@ Rules:
 - 'garment_type', 'colors', 'condition_notes' and 'logo_on_garment' are observations of the garment, not tag text.
 - For red flags, report only specific visible problems. Being unfamiliar with a label design is not a red flag.`;
 
-export const VISION_MODEL = process.env.VISION_MODEL || "google/gemini-3.7-flash";
-
 export async function extractFromPhotos(
   images: { dataUrl: string; hint?: string }[],
 ): Promise<Extraction> {
@@ -147,7 +146,7 @@ export async function extractFromPhotos(
   });
 
   const { output } = await generateText({
-    model: VISION_MODEL,
+    model: visionModel(),
     system: SYSTEM,
     messages: [{ role: "user", content }],
     output: Output.object({ schema: ExtractionSchema }),
